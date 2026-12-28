@@ -28,6 +28,12 @@ enum StorePaths {
             let p = dbURL.path + suffix
             if fm.fileExists(atPath: p) { try? fm.setAttributes(protection, ofItemAtPath: p) }
         }
+        // Health data stays on this iPhone: keep the store directory (and the raw captures, sessions and
+        // diagnostics inside it) out of the iCloud/Finder device backup, plus the undecoded history frames
+        // `RawHistoryArchive` keeps in its own sibling directory. The folder backup is the way to carry data
+        // to another device. A directory that does not exist yet is simply skipped until the next resolve.
+        excludeFromDeviceBackup(base)
+        excludeFromDeviceBackup(appSupport.appendingPathComponent("com.noopapp.noop", isDirectory: true))
         #endif
 
         #if os(macOS)
@@ -58,7 +64,7 @@ enum StorePaths {
         let fm = FileManager.default
         let appSupport = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                     appropriateFor: nil, create: true)
-        var dir = macOSProductionContainerAppSupport(defaultingTo: appSupport)
+        let dir = macOSProductionContainerAppSupport(defaultingTo: appSupport)
             .appendingPathComponent("OpenWhoop", isDirectory: true)
             .appendingPathComponent("strap-log", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -66,10 +72,17 @@ enum StorePaths {
         try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                               ofItemAtPath: dir.path)
         #endif
+        excludeFromDeviceBackup(dir)
+        return dir
+    }
+
+    /// Leaves `directory` and everything in it out of the device backup. Best-effort: a failure must never
+    /// stop the store from opening, and the next path resolve tries again.
+    private static func excludeFromDeviceBackup(_ directory: URL) {
+        var url = directory
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? dir.setResourceValues(values)
-        return dir
+        try? url.setResourceValues(values)
     }
 
     /// On signed/production macOS builds the app runs sandboxed, so the real

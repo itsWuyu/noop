@@ -1356,6 +1356,24 @@ final class AppModel: ObservableObject {
         sourceCoordinator?.reconnectActiveRing()
     }
 
+    /// The Helio Strap's auth key was set or changed; the live source is rebuilt around it.
+    func helioKeyChanged(deviceId: String) {
+        sourceCoordinator?.helioKeyChanged(deviceId: deviceId)
+    }
+
+    /// The iOS background refresh's Helio Strap turn: ask for new history and stay awake while it arrives,
+    /// within the roughly 30 seconds a refresh task gets. Returns at once when the active device is not a
+    /// Helio Strap, and after 15 seconds when the strap is not around to start.
+    func syncHelioInBackground() async {
+        await wireSourceCoordinator()
+        guard sourceCoordinator?.syncHelio() == true else { return }
+        var started = false
+        for second in 0..<25 where !Task.isCancelled {
+            if live.backfilling { started = true } else if started || second >= 15 { return }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
     /// Take over a factory-reset Oura ring: grant the coordinator explicit adopt consent for THIS ring (so
     /// its live session may run the one-time key install, s3.2), register it active (which starts that live
     /// session), then begin mirroring its adopt outcome for the wizard. The irreversible-consent gate has

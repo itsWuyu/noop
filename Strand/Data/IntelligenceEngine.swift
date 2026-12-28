@@ -1807,8 +1807,8 @@ final class IntelligenceEngine: ObservableObject {
                     // whose brand text differs) was Oura on Android and not on iOS, so Android computed the
                     // ceiling@100 candidate and iOS did not. `Repository.activeDeviceIsOura` already routes
                     // through the catalog for exactly this reason ("rather than an ad-hoc 'oura' literal").
-                    let ownerIsOura = DeviceBrandCatalog.isOura(owner)
-                    if ownerIsOura {
+                    // A Helio Strap stores its own percentage in the same shape as the ring.
+                    if DeviceBrandCatalog.isOura(owner) || DeviceBrandCatalog.isHuami(owner) {
                         if let cand = AnalyticsEngine.nightlySpo2CeilingMean(res.sleepSessions, spo2: spo2) {
                             spo2CandidateMean = cand.mean
                         }
@@ -3178,8 +3178,13 @@ final class IntelligenceEngine: ObservableObject {
     /// `skinTempFamily` uses; deliberately its own small helper rather than folding into `DeviceFamily`,
     /// which has no Oura case (#1086) and a tolerance-in-seconds isn't a temperature-scale concern.
     nonisolated static func skinTempWornToleranceSec(forOwner owner: String, devices: [PairedDevice]) -> Int {
-        devices.first(where: { $0.id == owner })?.brand == "Oura"
-            ? AnalyticsEngine.defaultOuraWornToleranceSec : 0
+        // A Helio Strap banks one temperature and one heart rate per minute, on the same minute grid but
+        // with minutes missing in either.
+        switch devices.first(where: { $0.id == owner })?.brand {
+        case "Oura": return AnalyticsEngine.defaultOuraWornToleranceSec
+        case "Amazfit": return 60
+        default: return 0
+        }
     }
 
     /// #137: re-score under-sampled manual workouts. A `manual` workout is scored from the live HR

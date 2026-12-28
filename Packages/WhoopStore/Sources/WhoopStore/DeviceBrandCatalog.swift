@@ -89,4 +89,10 @@ public enum DeviceBrandCatalog {
     public static func isOura(_ deviceId: String) -> Bool {
         all.first { deviceId.hasPrefix($0.idPrefix + "-") }?.sourceKind == .oura
     }
+
+    /// True when a registry deviceId belongs to a Huami band (Amazfit, Mi Band), by the same prefix rule as
+    /// `isOura`. No Kotlin twin: only the Apple app reads a Huami strap's history.
+    public static func isHuami(_ deviceId: String) -> Bool {
+        all.first { deviceId.hasPrefix($0.idPrefix + "-") }?.sourceKind == .huami
+    }
 }

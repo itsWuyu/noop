@@ -95,6 +95,15 @@ own Charge/Rest, and **never** reads or displays Oura's encrypted readiness or s
 documented Oura file-import lane (`Packages/StrandImport/Sources/StrandImport/OuraExportParser.swift`)
 remains available as a fallback.
 
+## Amazfit Helio Strap (Zepp OS) protocol
+`Packages/ZeppProtocol/` is **copied code**, not a clean-room reimplementation. Its licences and full
+notices are in [`Packages/ZeppProtocol/NOTICE.md`](Packages/ZeppProtocol/NOTICE.md).
+- **`perezjuanj/OpenCircuit`** — the Zepp OS framing, authentication, history fetch and record
+  decoders, plus their tests (PolyForm Noncommercial 1.0.0, earlier versions MIT).
+- **`argrento/huami-token`** — the Zepp account sign-in and device-list requests behind the optional
+  auth-key lookup, ported to Swift by OpenCircuit (MIT).
+- **`kokke/tiny-ECDH-c`** — the B-163 curve arithmetic, ported to Swift by OpenCircuit (public domain).
+
 ## Other
 - **GRDB.swift** (`groue/GRDB.swift`) — SQLite persistence (via Swift Package Manager).
 - **MarkdownUI** (`gonzalezreal/swift-markdown-ui`) — renders the AI Coach's Markdown

@@ -46,7 +46,8 @@ public enum OuraRespScale {
     /// True when this device's `respSample` rows are the ring's per-window RATE (milli-bpm) rather than
     /// a WHOOP raw ADC waveform.
     public static func isRingRateStream(deviceId: String) -> Bool {
-        DeviceBrandCatalog.isOura(deviceId)
+        // A Helio Strap reports the same thing a ring does, a rate, and `HelioMapper` stores it on this scale.
+        DeviceBrandCatalog.isOura(deviceId) || DeviceBrandCatalog.isHuami(deviceId)
     }
 
     /// The number to PLOT for one stored row: breaths/min for a ring, the raw ADC count verbatim for a

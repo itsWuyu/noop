@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 /// Backup & Sync (folder destination) - the Apple twin of the Android `BackupSync`. Writes the full
 /// `.noopbak` snapshot (the existing `DataBackup` format) into a user-chosen folder, on demand and as
-/// an on-launch daily catch-up. Point that folder at a Google Drive / iCloud / Dropbox client and you
+/// an on-launch monthly catch-up. Point that folder at a Google Drive / iCloud / Dropbox client and you
 /// get automatic off-device backup with no in-app cloud account - NOOP only writes a local file; the
 /// sync client does the upload.
 ///
@@ -26,16 +26,27 @@ enum BackupSync {
 
     // MARK: - Pure helpers (unit-tested; mirror Android BackupSync)
 
-    /// Default staleness threshold (3 days). Auto-backup runs a DAILY on-launch catch-up, so a
+    /// How long after the last successful backup the automatic one is due again (30 days). Monthly on
+    /// purpose: health data stays on the device, and this export is the one regular way out of it.
+    /// Android's auto-backup still runs daily.
+    static let autoIntervalMs = 30 * 24 * 60 * 60 * 1000
+
+    /// True when the on-launch catch-up should write a snapshot. `lastBackupMs == 0` (never backed up)
+    /// is due immediately.
+    static func isAutoBackupDue(lastBackupMs: Int, nowMs: Int) -> Bool {
+        nowMs - lastBackupMs >= autoIntervalMs
+    }
+
+    /// Default staleness threshold (35 days). Auto-backup runs a MONTHLY on-launch catch-up, so a
     /// *successful* backup older than this means the catch-up isn't landing — a stale/permission-lost
     /// folder bookmark, or the app simply hasn't been launched in a while. Surfaced as a warning so a
     /// silently-failing auto-backup is visible instead of only discovered when a restore is needed.
-    static let staleThresholdMs = 3 * 24 * 60 * 60 * 1000
+    static let staleThresholdMs = 35 * 24 * 60 * 60 * 1000
 
     /// True when auto-backup should be flagged STALE: the last SUCCESSFUL backup is older than
     /// `thresholdMs`. `lastBackupMs == 0` (never backed up while auto is on) also counts as stale. Pure so
     /// it's unit-tested with literal ms; the caller supplies `nowMs` and gates on `autoEnabled`/folder.
-    /// Twin of Android `BackupSync.isBackupStale`.
+    /// Twin of Android `BackupSync.isBackupStale`, whose default threshold follows its daily schedule.
     static func isBackupStale(lastBackupMs: Int, nowMs: Int, thresholdMs: Int = staleThresholdMs) -> Bool {
         nowMs - lastBackupMs >= thresholdMs
     }
@@ -130,11 +141,11 @@ enum BackupSync {
 }
 
 /// The folder destination: a security-scoped bookmark of a user-chosen folder, plus write / list /
-/// restore / prune and an on-launch daily catch-up.
+/// restore / prune and an on-launch monthly catch-up.
 ///
 /// Apple gives no reliable unattended background DB write (a whole-DB ZIP can be 100 MB+ and the OS
 /// kills long background tasks), so the "schedule" is a deferred on-launch catch-up: if auto is ON and
-/// a day has passed, the next foreground launch writes one snapshot - fully off the main thread, and
+/// 30 days have passed, the next foreground launch writes one snapshot - fully off the main thread, and
 /// off the launch-critical path, so it never blocks startup (must-fix #4).
 enum FolderBackup {
     private static let bookmarkKey = "backupSync.folderBookmark"
@@ -143,7 +154,7 @@ enum FolderBackup {
     private static let keepKey = "backupSync.keepCount"
     private static let internalKey = "backupSync.useInternalFolder"   // #52 picker-free fallback
 
-    /// Default snapshots kept by prune: 7, i.e. a week of daily rollback points. (Mirrors the Android
+    /// Default snapshots kept by prune: 7, i.e. about seven months of rollback points. (Mirrors the Android
     /// DEFAULT_KEEP; the Android keep-count is likewise user-adjustable.)
     static let defaultKeep = 7
 
@@ -159,7 +170,6 @@ enum FolderBackup {
         }
         set { UserDefaults.standard.set(min(max(newValue, 1), 100), forKey: keepKey) }
     }
-    private static let dayMs = 24 * 60 * 60 * 1000
 
     // MARK: - Persisted state
 
@@ -340,13 +350,13 @@ enum FolderBackup {
         }
     }
 
-    /// On-launch catch-up: if auto is on, a folder is set, and it's been at least a day since the last
-    /// backup, write one. Gated entirely on the toggle being ON (must-fix #4). The caller MUST invoke
+    /// On-launch catch-up: if auto is on, a folder is set, and it's been at least 30 days since the
+    /// last backup, write one. Gated entirely on the toggle being ON (must-fix #4). The caller MUST invoke
     /// this off the launch-critical path; it does no UI work and is safe to run after the first refresh.
     static func catchUpIfDue(checkpoint: @escaping () async -> Bool) async {
         guard autoEnabled, hasFolder else { return }
         let nowMs = Int(Date().timeIntervalSince1970 * 1000.0)
-        guard nowMs - lastBackupMs >= dayMs else { return }
+        guard BackupSync.isAutoBackupDue(lastBackupMs: lastBackupMs, nowMs: nowMs) else { return }
         await backupNow(checkpoint: checkpoint)
     }
 

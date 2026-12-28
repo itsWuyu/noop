@@ -147,6 +147,9 @@ struct StrandiOSApp: App {
         // makes false. Registered unconditionally and re-armed from inside its own handler.
         StaleBatteryBackgroundScheduler.register(perform: { [weak model] in
             await model?.checkStrapNotSeen()
+            // The one wake that comes without the strap asking for it, so the Helio Strap's history is
+            // fetched here too.
+            await model?.syncHelioInBackground()
         })
         StaleBatteryBackgroundScheduler.schedule()
         let bridge = HealthKitBridge(

@@ -2,7 +2,7 @@ import SwiftUI
 import StrandDesign
 
 /// Backup & Sync (folder destination). The Apple mirror of the Android `BackupSyncScreen`: pick a
-/// folder, turn on daily auto-backup (an on-launch catch-up), back up now, or restore from a snapshot
+/// folder, turn on monthly auto-backup (an on-launch catch-up), back up now, or restore from a snapshot
 /// already in that folder. Snapshots are the existing `.noopbak` whole-DB format. Point the folder at
 /// Google Drive / iCloud / Dropbox for off-device sync with no in-app cloud account.
 struct BackupSyncView: View {
@@ -108,14 +108,14 @@ struct BackupSyncView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Daily auto-backup")
+                        Text("Monthly auto-backup")
                             .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                        Text("Backs up to your folder about once a day and keeps the latest \(keep). On this platform it runs when you next open NOOP.")
+                        Text("Backs up to your folder about once a month and keeps the latest \(keep). On this platform it runs when you next open NOOP.")
                             .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Toggle("Daily auto-backup", isOn: $auto)
+                    Toggle("Monthly auto-backup", isOn: $auto)
                         .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
                         .disabled(folderLabel == nil)
                         .onChangeCompat(of: auto) { on in FolderBackup.autoEnabled = on }
@@ -126,7 +126,7 @@ struct BackupSyncView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Keep last snapshots")
                             .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                        Text("Older backups beyond this many are pruned, oldest first (≈ that many days). If data ever corrupts, restore the newest.")
+                        Text("Older backups beyond this many are pruned, oldest first (≈ that many months). If data ever corrupts, restore the newest.")
                             .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -152,7 +152,7 @@ struct BackupSyncView: View {
                             .foregroundStyle(StrandPalette.statusWarning)
                             .font(.system(size: 12))
                             .accessibilityHidden(true)
-                        Text("Auto-backup hasn't run in a few days. Check the backup folder is still available — a moved or disconnected cloud folder stops backups silently.")
+                        Text("Auto-backup hasn't run in over a month. Check the backup folder is still available — a moved or disconnected cloud folder stops backups silently.")
                             .font(StrandFont.caption).foregroundStyle(StrandPalette.statusWarning)
                             .fixedSize(horizontal: false, vertical: true)
                     }

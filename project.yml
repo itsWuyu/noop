@@ -60,6 +60,9 @@ packages:
   # zero CoreBluetooth, so it stays headless/JVM-testable; the app target imports it for OuraLiveSource.
   OuraProtocol:
     path: Packages/OuraProtocol
+  # Zepp OS strap protocol (Amazfit Helio Strap), zero CoreBluetooth. The app target imports it for HelioSource.
+  ZeppProtocol:
+    path: Packages/ZeppProtocol
   # Clean-room local Polar sensor facts: model identification + PMD stream capability catalog (pure value
   # types, zero CoreBluetooth, headless/JVM-testable). The app target imports it so StandardHRSource can
   # log which Polar model a connecting strap is, and the Test Centre can auto-detect it from the paired
@@ -158,6 +161,7 @@ targets:
       - package: ZIPFoundation
       - package: OuraProtocol
       - package: PolarProtocol
+      - package: ZeppProtocol
   StrandTests:
     type: bundle.unit-test
     platform: macOS
@@ -188,6 +192,7 @@ targets:
       - package: WhoopProtocol
       - package: WhoopStore
       - package: OuraProtocol
+      - package: ZeppProtocol
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -363,6 +368,7 @@ targets:
       - package: MarkdownUI
       - package: ZIPFoundation
       - package: PolarProtocol
+      - package: ZeppProtocol
       - target: NOOPiOSWidgets
       # Embed the watchOS app so the iPhone app carries it (NOOP.app/Watch/NOOPWatch.app). A watch app
       # installs by riding inside its iOS companion; without this it would never reach a paired watch.

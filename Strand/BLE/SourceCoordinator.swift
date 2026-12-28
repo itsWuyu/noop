@@ -333,8 +333,14 @@ final class SourceCoordinator: ObservableObject {
     /// exposed, else the documented Huami custom characteristic) rides the SAME `LiveState` channel as the
     /// other sources, so the existing live UI + recorder handle it — no new scoring loop, no fabricated
     /// data (the source stays at "—" when it can't read a real HR).
+    ///
+    /// A Helio Strap with a stored auth key gets `HelioSource` instead, which also reads its banked history.
     private func makeHuamiSource(id: String) -> any LiveHRSource {
-        HuamiHRSource(
+        if let device = registry.devices.first(where: { $0.id == id }), HelioKeyStore.isHelioStrap(device),
+           let key = HelioKeyStore.read(deviceId: id) {
+            return HelioSource(live: live, deviceId: id, key: key, storeHandle: storeHandle, log: straplog)
+        }
+        return HuamiHRSource(
             live: live,
             deviceId: id,
             persist: { [storeHandle] streams in
@@ -496,6 +502,22 @@ final class SourceCoordinator: ObservableObject {
     /// reconnect the device it is showing — never a WHOOP, never a ring that is not active.
     func reconnectActiveRing() {
         ouraSource?.reconnect()
+    }
+
+    /// A Helio Strap's auth key was set or changed: when it is the active device, rebuild its source so the
+    /// new key is used now. A strap that is not active picks the key up when it becomes active.
+    func helioKeyChanged(deviceId: String) {
+        guard activeStrapId == deviceId else { return }
+        activeStrapId = nil
+        switchToStrap(id: deviceId)
+    }
+
+    /// Copy new history off the active Helio Strap now. False, and a no-op, for every other device.
+    @discardableResult
+    func syncHelio() -> Bool {
+        guard let helio = activeSource as? HelioSource else { return false }
+        helio.syncNow()
+        return true
     }
 
     /// Stop the live non-WHOOP source (standard strap, FTMS machine, Huami device, or Oura ring) and drop
