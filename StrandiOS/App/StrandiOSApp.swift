@@ -598,6 +598,8 @@ enum DemoScreens {
         case "fitnessage": return AnyView(FitnessAgeDemoScreen())
         case "vitality": return AnyView(VitalityDemoScreen())
         case "addwizard": return AnyView(AddWizardDemoHost())
+        // The Helio Strap key setup, without a strap or a Zepp account.
+        case "heliokey": return AnyView(HelioKeySheet(deviceId: "huami-demo", onDone: {}))
         // Oura onboarding: the Add-device wizard deep-linked straight to the Oura factory-reset-and-adopt
         // prep step (the Beta banner + get/lose card + the red irreversible-consent gate), screenshot-able
         // WITHOUT a ring.

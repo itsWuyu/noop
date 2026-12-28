@@ -1,0 +1,30 @@
+# Fork-only: capture the iOS demo screens (synthetic data) as a run artifact.
+name: iOS screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "App language"
+        required: false
+        default: "de"
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen
+      - run: bash Tools/ios-screenshots.sh "$APP_LANGUAGE"
+        env:
+          APP_LANGUAGE: ${{ inputs.language }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: build/screenshots
+          if-no-files-found: error

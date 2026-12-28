@@ -2,6 +2,7 @@ import SwiftUI
 import StrandDesign
 import WhoopStore
 import OuraProtocol
+import ZeppProtocol
 
 // MARK: - Add a device — guided, branching wizard
 //
@@ -122,6 +123,9 @@ struct AddDeviceWizard: View {
     @State private var ouraAdvancedKeyMode = false
     /// The 32-hex-character ring key typed on the Advanced path. Validated to 16 bytes before scan.
     @State private var ouraKeyDraft = ""
+    /// Set once a Helio Strap without a stored key is registered: the wizard then shows the key setup
+    /// in place of its steps, and closes when that is done or skipped.
+    @State private var helioKeyDeviceId: String?
 
     /// Discovery-only HR source for the strap path. Never persists (no-op closure) and is never asked
     /// to `connect` — we only read its `@Published discovered` / `scanning` while scanning. Built once.
@@ -175,6 +179,14 @@ struct AddDeviceWizard: View {
     }
 
     var body: some View {
+        if let helioKeyDeviceId {
+            HelioKeySheet(deviceId: helioKeyDeviceId, onDone: onClose)
+        } else {
+            wizardBody
+        }
+    }
+
+    private var wizardBody: some View {
         VStack(spacing: 0) {
             header
             Divider().overlay(StrandPalette.hairline)
@@ -347,7 +359,7 @@ struct AddDeviceWizard: View {
                     subtitle: String(localized: "Take over your ring locally. Beta. This replaces the Oura app."))
             typeRow(.amazfit, icon: "waveform.path.ecg.rectangle",
                     title: "Amazfit / Zepp",
-                    subtitle: String(localized: "Incl. Helio. Live heart rate where the band exposes it. Help us test."))
+                    subtitle: String(localized: "Helio Strap: full history. Other bands: live heart rate where the band exposes it."))
             typeRow(.miBand, icon: "waveform.path.ecg",
                     title: "Xiaomi Mi Band",
                     subtitle: String(localized: "Live heart rate on bands that don't need pairing. Help us test."))
@@ -496,8 +508,8 @@ struct AddDeviceWizard: View {
         case .amazfit:
             return [
                 String(localized: "Wake your Amazfit / Zepp band and make sure it isn't connected to the Zepp app right now."),
-                String(localized: "NOOP reads live heart rate when the band exposes it. Some bands need a pairing we can't do yet. If so, we'll say so honestly."),
-                String(localized: "Experimental: this is best-effort. If live doesn't work, you can export from Zepp and import the file."),
+                String(localized: "Helio Strap: NOOP also reads its history, such as sleep and HRV. It needs the strap's key for that. You set the key at the end."),
+                String(localized: "Other bands: live heart rate only, where the band exposes it. Some need a pairing we can't do yet. If so, we'll say so honestly."),
             ]
         case .miBand:
             return [
@@ -1287,7 +1299,8 @@ struct AddDeviceWizard: View {
         } else if let pickedHuami {
             // EXPERIMENTAL Amazfit / Zepp / Mi Band. Brand string, id prefix, and the `.huami` routing all
             // come from the catalog via the type→brand bridge (was: `(type == .miBand) ? "Mi Band" : …`).
-            // HR only (the Huami custom characteristic carries no R-R).
+            // HR only (the Huami custom characteristic carries no R-R), except the Helio Strap, whose
+            // history NOOP reads once its key is set.
             let brand = type?.experimentalBrand ?? .amazfit
             device = PairedDevice(
                 id: "\(brand.idPrefix)-\(pickedHuami.id.uuidString)",
@@ -1296,7 +1309,8 @@ struct AddDeviceWizard: View {
                 nickname: name == pickedHuami.name ? nil : name,
                 peripheralId: pickedHuami.id.uuidString,
                 sourceKind: brand.sourceKind,
-                capabilities: [.hr],
+                capabilities: ZeppDeviceModel.match(advertisedName: pickedHuami.name) == .helioStrap
+                    ? [.hr, .hrv, .spo2, .skinTemp, .sleep, .steps] : [.hr],
                 status: .paired,
                 addedAt: now, lastSeenAt: now)
         } else if let pickedMachine {
@@ -1318,7 +1332,11 @@ struct AddDeviceWizard: View {
         }
 
         model.registerDevice(device, makeActive: makeActive)
-        onClose()
+        if HelioKeyStore.isHelioStrap(device), !HelioKeyStore.hasKey(deviceId: device.id) {
+            helioKeyDeviceId = device.id
+        } else {
+            onClose()
+        }
     }
 
     // MARK: Oura commit (the two Oura paths, NOT the generic finishAdd)

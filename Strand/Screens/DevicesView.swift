@@ -58,6 +58,8 @@ private struct DevicesContent: View {
     @State private var removeTarget: PairedDevice?
     @State private var deleteDataTarget: PairedDevice?
     @State private var forgetTarget: PairedDevice?
+    /// The Helio Strap whose key setup sheet is open.
+    @State private var strapKeyTarget: PairedDevice?
     @State private var rebootTarget: PairedDevice?
     /// WHOOP 4.0 reboot probe (Test Centre → Connection, 4.0 only) — the device whose probe sheet is open.
     @State private var probeTarget: PairedDevice?
@@ -172,6 +174,8 @@ private struct DevicesContent: View {
                 // opt-in has been switched off mid-session. Turning a feature off must not remove the
                 // only control that turns the STRAP off; the MG gate still applies either way.
                 let ecgGate = probeGate && (ecgEnabled || model.ecgMayBeRunning) && model.isWhoop5MG
+                let setStrapKey: (() -> Void)? = HelioKeyStore.isHelioStrap(device)
+                    ? { strapKeyTarget = device } : nil
                 DeviceCard(
                     device: device,
                     isActive: device.status == .active,
@@ -268,7 +272,8 @@ private struct DevicesContent: View {
                     onEcgProbe: ecgGate ? { ecgProbeTarget = device } : nil,
                     // #103 device-config READ probe: read-only (asks for VALUES, writes none), both
                     // families. Same Test Centre → Connection gate.
-                    onDeviceConfigProbe: probeGate ? { deviceConfigProbeTarget = device } : nil)
+                    onDeviceConfigProbe: probeGate ? { deviceConfigProbeTarget = device } : nil,
+                    onSetStrapKey: setStrapKey)
                     .staggeredAppear(index: idx)
             }
 
@@ -408,6 +413,7 @@ private struct DevicesContent: View {
         // Isolated into its own ViewModifier for the same iOS type-checker-budget reason as the probe
         // sheets above (the dialog chain is already near the limit; a 6th/7th inline modifier tips it over).
         .modifier(ForgetDeviceSheet(registry: registry, target: $forgetTarget))
+        .modifier(StrapKeySheet(target: $strapKeyTarget))
         // After removing the active device, offer to pick a new active one (if any remain).
         .confirmationDialog("Pick a new active strap",
                             isPresented: $pickNewActive,
@@ -789,6 +795,8 @@ private struct DeviceCard: View {
     /// #103 device-config READ probe (Test Centre → Connection, both WHOOP families). Read-only: it asks
     /// the strap for a config key's VALUE and writes none.
     var onDeviceConfigProbe: (() -> Void)? = nil
+    /// Set or change the strap key. Non-nil only for a Helio Strap.
+    var onSetStrapKey: (() -> Void)? = nil
     /// Removed-section affordances (re-add as active / delete its data / forget it entirely).
     var onReAdd: (() -> Void)? = nil
     var onDeleteData: (() -> Void)? = nil
@@ -849,7 +857,8 @@ private struct DeviceCard: View {
 
                 // #221: the full #78 pairing-refusal guidance, self-service right on the card instead of
                 // buried in the strap log — only when the bond was genuinely refused.
-                if bondRefused, let hint = pairingHint {
+                // A Helio Strap that refuses its key or doesn't answer is not connected, so its hint shows anyway.
+                if bondRefused || HelioKeyStore.isHelioStrap(device), let hint = pairingHint {
                     Text(hint)
                         .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.statusWarning)
@@ -1040,6 +1049,12 @@ private struct DeviceCard: View {
                     Button { onMakeActive() } label: { Label("Make active", systemImage: "bolt.fill") }
                 }
                 Button { onRename() } label: { Label("Rename", systemImage: "pencil") }
+                if let onSetStrapKey {
+                    Button { onSetStrapKey() } label: {
+                        Label(HelioKeyStore.hasKey(deviceId: device.id) ? "Change strap key…" : "Set up strap key…",
+                              systemImage: "key.horizontal")
+                    }
+                }
                 // Restart the strap — only for the live-connected WHOOP (the reboot travels over the active
                 // BLE link). Confirmation-gated by the parent. (#166)
                 if isLiveConnected, SourceCoordinator.isWhoop(device), let onReboot {
@@ -1190,6 +1205,14 @@ struct DeviceCapabilityProfile {
                 captures: String(localized: "Speed · Cadence · Power · Distance · Energy · Heart rate (if the machine sends it)"),
                 powers: String(localized: "Records a live machine workout, Effort-scored from HR when the machine reports it"),
                 footnote: String(localized: "Live machine data over Bluetooth FTMS. No sleep, recovery, skin temp or SpO₂. Effort needs the machine's heart rate; without it the session logs the machine metrics only."))
+        }
+        // Amazfit Helio Strap: unlike the other Huami bands its history is read too, once its key is set.
+        if HelioKeyStore.isHelioStrap(d) {
+            return DeviceCapabilityProfile(
+                displayModel: String(localized: "Amazfit Helio Strap (experimental)"),
+                captures: String(localized: "Heart rate · HRV · Sleep · Skin temp · Blood oxygen · Breathing rate · Steps"),
+                powers: String(localized: "Powers Charge, Effort, Rest and Sleep"),
+                footnote: String(localized: "Needs the strap key: tap ⋮ to set it up. Without it NOOP reads live heart rate at most. The readings and sleep stages come from the strap itself over Bluetooth; NOOP works out its own scores from them."))
         }
         // EXPERIMENTAL Huami device (Amazfit / Zepp / Mi Band): best-effort live HR only, honest about it.
         if d.sourceKind == .huami {
@@ -1376,12 +1399,27 @@ private struct ForgetDeviceSheet: ViewModifier {
                     Task {
                         guard let store = await model.repo.storeHandle() else { return }
                         await registry.forget(deviceId, store: store)
+                        HelioKeyStore.clear(deviceId: deviceId)   // no-op for every other device
                     }
                     target = nil
                 }
             } message: { _ in
                 Text("NOOP removes this device from your list and deletes its recorded data here. You can re-pair the strap to pull its recent history back.")
             }
+    }
+}
+
+/// The Helio Strap key setup, isolated like the sheets around it to keep the DevicesContent body within
+/// the iOS type-checker budget.
+private struct StrapKeySheet: ViewModifier {
+    @Binding var target: PairedDevice?
+    @EnvironmentObject var model: AppModel
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $target) { device in
+            HelioKeySheet(deviceId: device.id) { target = nil }
+                .environmentObject(model)
+        }
     }
 }
 
