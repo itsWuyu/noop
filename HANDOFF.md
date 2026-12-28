@@ -36,12 +36,12 @@ An iPhone app with NOOP's design that reads the user's Helio Strap directly over
 
 ## What is verified, and what is not
 
-- **Passed:** the iOS app compiles for the simulator (Debug) on GitHub, at `dc3ee9b`. The `ZeppProtocol`
-  sources passed their tests on macOS in the OpenCircuit repository.
-- **Never run:** the macOS build, `StrandTests` (so also the new mapper tests), the package tests in this
-  repository, the Release build, the screenshot script and the IPA workflow. GitHub had no free macOS
-  runner; those jobs were cancelled before their first step. They are being retried, so check
-  `gh run list -R itsWuyu/noop` first.
+- **Passed:** both apps compile on GitHub at `dc3ee9b`, iOS for the simulator (Debug) and macOS. The
+  `ZeppProtocol` sources passed their tests on macOS in the OpenCircuit repository.
+- **Not run yet:** `StrandTests`. The first attempt stopped at a compile error in `HelioMapperTests.swift`,
+  which is fixed since, so the new mapper tests have still never run. Also the package tests in this
+  repository, the Release build, the screenshot script and the IPA workflow. GitHub is short of macOS
+  runners and cancels jobs before their first step; check `gh run list -R itsWuyu/noop` first.
 - **Never tested on hardware:** anything with a real strap, the real Zepp sign-in, background sync, and
   the layout of the new screens.
 

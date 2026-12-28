@@ -30,7 +30,9 @@ final class HelioMapperTests: XCTestCase {
         r[0x054] = UInt8(stages.count)
         for (i, stage) in stages.enumerated() {
             let at = 0x056 + 5 * i
-            r.replaceSubrange(at..<(at + 5), with: le16(stage.0) + le16(stage.1) + [stage.2])
+            r.replaceSubrange(at..<(at + 2), with: le16(stage.0))
+            r.replaceSubrange((at + 2)..<(at + 4), with: le16(stage.1))
+            r[at + 4] = stage.2
         }
         return r
     }
@@ -39,12 +41,25 @@ final class HelioMapperTests: XCTestCase {
         let activity: [UInt8] = [0x78, 0, 5, 50, 0, 0, 0, 0,
                                  0x73, 0, 0xFF, 0xFF, 0, 0, 0, 0,    // off the wrist: no reading
                                  0x78, 0, 7, 52, 0, 0, 0, 0]
-        let temperature = le16(0) + le16(3350) + le16(0) + le16(0)
-        let hrv = le32(start + 600) + [0, 40] + le32(start + 1200) + [0, 60]
-            + le32(start + 1800) + [0, 0] + le32(start - 3600) + [0, 200]    // no reading; before the night
-        return [try parse(.sleepSession, sleepRecord()), try parse(.activity, activity),
-                try parse(.temperature, temperature + temperature + temperature), try parse(.hrv, hrv),
-                try parse(.sleepRespiratoryRate, le32(start + 600) + [4, 14, 0, 0])]
+        // One typed value per statement: a long `+` chain of byte arrays exceeds the type-checker's budget.
+        let temperature: [UInt8] = [0, 3350, 0, 0].flatMap { (raw: Int) -> [UInt8] in le16(raw) }
+        let threeMinutes: [UInt8] = Array([temperature, temperature, temperature].joined())
+        var hrv: [UInt8] = []
+        // The last two do not count: no reading, and before the night.
+        let readings: [(Int, UInt8)] = [(600, 40), (1200, 60), (1800, 0), (-3600, 200)]
+        for (offset, milliseconds) in readings {
+            hrv += le32(start + offset)
+            hrv += [0, milliseconds]
+        }
+        var respiration: [UInt8] = le32(start + 600)
+        respiration += [4, 14, 0, 0]
+        var out: [ZeppParsedRecords] = []
+        out.append(try parse(.sleepSession, sleepRecord()))
+        out.append(try parse(.activity, activity))
+        out.append(try parse(.temperature, threeMinutes))
+        out.append(try parse(.hrv, hrv))
+        out.append(try parse(.sleepRespiratoryRate, respiration))
+        return out
     }
 
     func testNightKeepsTheStrapsOwnStagesAndHRV() throws {
